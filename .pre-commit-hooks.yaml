@@ -1,0 +1,19 @@
+# pre-commit hooks for dockfix (https://pre-commit.com).
+# pre-commit builds dockfix from source with `go install`; Go is installed automatically if missing.
+- id: dockfix
+  name: dockfix lint
+  description: Lint Dockerfiles for image-size, security and build-cache problems.
+  entry: dockfix lint
+  language: golang
+  files: (?i)((^|/)(dockerfile|containerfile)([.-][^/]*)?|\.(dockerfile|containerfile))$
+  exclude: (?i)\.dockerignore$
+  require_serial: false
+
+- id: dockfix-fix
+  name: dockfix fix
+  description: Apply dockfix's safe autofixes to Dockerfiles (fails the commit when files change, so you can review them).
+  entry: dockfix fix --write --yes --color never
+  language: golang
+  files: (?i)((^|/)(dockerfile|containerfile)([.-][^/]*)?|\.(dockerfile|containerfile))$
+  exclude: (?i)\.dockerignore$
+  require_serial: true
