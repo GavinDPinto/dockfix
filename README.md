@@ -284,7 +284,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: GavinDPinto/dockfix@v1   # or a commit SHA
+      - uses: GavinDPinto/dockfix@v1.0.0   # or a commit SHA
         with:
           path: |
             Dockerfile
@@ -299,7 +299,7 @@ Inputs: `path` (default `.`), `format` (`text`, `json`, `sarif`), `output`, `fai
 Plain log output that fails the job on warnings:
 
 ```yaml
-      - uses: GavinDPinto/dockfix@v1
+      - uses: GavinDPinto/dockfix@v1.0.0
 ```
 
 Without the action, any CI can run the binary directly:
