@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Test
+        run: go test ./...
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.5.0
+      - name: gofmt and go vet
+        run: make lint
+      - name: go mod tidy is clean
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+      - name: Race detector
+        run: make race
+      - name: Build
+        run: make build
+      - name: Golden files and docs are current
+        run: |
+          make golden
+          git diff --exit-code -- testdata/golden docs/rules.md
+      - name: Dogfood on fixtures
+        run: |
+          ./bin/dockfix lint testdata/fixtures/clean
+          ./bin/dockfix fix --check testdata/fixtures/clean
+          if ./bin/dockfix lint testdata/fixtures/terrible; then
+            echo "expected findings in the terrible fixture"; exit 1
+          fi
+
+  goreleaser:
+    name: GoReleaser config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --snapshot --clean --skip=before
+      - name: Snapshot binary runs
+        run: ./dist/dockfix_linux_amd64_v1/dockfix version
+
+  action:
+    name: GitHub Action
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Clean fixture passes
+        uses: ./
+        with:
+          path: testdata/fixtures/clean
+      - name: Terrible fixture fails
+        id: terrible
+        continue-on-error: true
+        uses: ./
+        with:
+          path: testdata/fixtures/terrible testdata/fixtures/node
+          format: sarif
+          output: dockfix.sarif
+      - name: Check results
+        env:
+          OUTCOME: ${{ steps.terrible.outcome }}
+          EXIT_CODE: ${{ steps.terrible.outputs.exit-code }}
+        run: |
+          test "$OUTCOME" = failure
+          test "$EXIT_CODE" = 1
+          python3 -c "import json; d = json.load(open('dockfix.sarif')); assert d['version'] == '2.1.0' and d['runs'][0]['results']"
+
+  pre-commit:
+    name: pre-commit hooks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install pre-commit
+      - name: Hook passes on a clean Dockerfile
+        run: pre-commit try-repo . dockfix --files testdata/fixtures/clean/Dockerfile
+      - name: Hook fails on a bad Dockerfile
+        run: |
+          if pre-commit try-repo . dockfix --files testdata/fixtures/terrible/Dockerfile; then
+            echo "expected the hook to fail"; exit 1
+          fi
