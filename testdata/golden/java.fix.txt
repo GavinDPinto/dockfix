@@ -1,0 +1,25 @@
+--- a/testdata/fixtures/java/Dockerfile
++++ b/testdata/fixtures/java/Dockerfile
+@@ -2,10 +2,14 @@
+ 
+ ARG MAVEN_REPO_TOKEN
+ WORKDIR /app
++COPY pom.xml ./
++RUN mvn -B dependency:go-offline
+ COPY . .
+ RUN mvn -B package -DskipTests
+ 
+ ADD https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v2.6.0/opentelemetry-javaagent.jar /otel/agent.jar
+ 
++RUN groupadd --system app && useradd --system --gid app --create-home app
++USER app
+ EXPOSE 8080
+ CMD ["java", "-javaagent:/otel/agent.jar", "-jar", "target/app.jar"]
+
+2 fixes:
+  DF001 root-user
+  DF020 copy-before-deps
+
+! 5 problems need manual attention (DF003, DF040, DF050, DF030, DF031); run dockfix lint for details
+
+Run dockfix fix --write to apply these changes.

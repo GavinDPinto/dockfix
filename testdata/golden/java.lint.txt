@@ -1,0 +1,47 @@
+testdata/fixtures/java/Dockerfile
+   1  warning  DF001  No USER instruction: the container runs as root  [fixable]
+        │ FROM maven:3.9-eclipse-temurin-21
+        ↳ Add an "app" user (groupadd/useradd) and USER app before CMD/ENTRYPOINT. Make sure files the
+          app writes to are owned by that user (COPY --chown).
+   1  info     DF003  Base image "maven:3.9-eclipse-temurin-21" is not pinned by digest
+        │ FROM maven:3.9-eclipse-temurin-21
+        ↳ Append the image digest: FROM image:tag@sha256:<digest> (docker buildx imagetools inspect
+          image:tag).
+   1  info     DF040  Final stage has no HEALTHCHECK
+        │ FROM maven:3.9-eclipse-temurin-21
+        ↳ Add e.g. HEALTHCHECK --interval=30s --timeout=3s CMD curl -fsS http://localhost:8080/health
+          || exit 1
+   1  warning  DF050  Single-stage Java build: the final image ships the toolchain and sources  [fixable with --unsafe]
+        │ FROM maven:3.9-eclipse-temurin-21
+        ↳ Build in a "build" stage and copy only the application jar into eclipse-temurin:21-jre.
+        Suggested Dockerfile:
+        ┆ FROM maven:3.9-eclipse-temurin-21 AS build
+        ┆ 
+        ┆ ARG MAVEN_REPO_TOKEN
+        ┆ WORKDIR /app
+        ┆ COPY . .
+        ┆ RUN mvn -B package -DskipTests
+        ┆ 
+        ┆ FROM eclipse-temurin:21-jre
+        ┆ WORKDIR /app
+        ┆ COPY --from=build /app/target/app.jar /app/target/app.jar
+        ┆ ADD https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v2.6.0/opentelemetry-javaagent.jar /otel/agent.jar
+        ┆ USER 65532:65532
+        ┆ EXPOSE 8080
+        ┆ CMD ["java", "-javaagent:/otel/agent.jar", "-jar", "target/app.jar"]
+   3  error    DF030  ARG MAVEN_REPO_TOKEN looks like a secret; build-arg values are recorded in the image history
+        │ ARG MAVEN_REPO_TOKEN
+        ↳ Remove it and use `RUN --mount=type=secret,id=maven_repo_token,env=MAVEN_REPO_TOKEN <cmd>`
+          at build time (docker build --secret id=maven_repo_token,env=MAVEN_REPO_TOKEN), or inject it
+          at runtime.
+   5  warning  DF020  Whole build context copied before `mvn -B package -DskipTests` (line 6); any source change re-installs all Maven dependencies  [fixable]
+        │ COPY . .
+        ↳ COPY pom.xml first and run `mvn -B dependency:go-offline` before copying the rest of the
+          source.
+   8  warning  DF031  ADD downloads a remote file without verifying it
+        │ ADD https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/downlo …
+        ↳ Add --checksum=sha256:<digest> to the ADD, or download with curl in a RUN and verify with
+          sha256sum.
+
+✖ 7 problems (1 error, 4 warnings, 2 info) in 1 file
+  2 fixable with dockfix fix --write (1 more with --unsafe)

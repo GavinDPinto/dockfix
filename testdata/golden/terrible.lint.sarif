@@ -1,0 +1,843 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "dockfix",
+          "version": "test",
+          "informationUri": "https://github.com/GavinDPinto/dockfix",
+          "rules": [
+            {
+              "id": "DF001",
+              "name": "root-user",
+              "shortDescription": {
+                "text": "Container runs as root"
+              },
+              "fullDescription": {
+                "text": "Without a USER instruction the container's main process runs as root (UID 0). If the application is compromised, the attacker is root inside the container, which makes container escapes and tampering with mounted volumes far more dangerous."
+              },
+              "help": {
+                "text": "Without a USER instruction the container's main process runs as root (UID 0). If the application is compromised, the attacker is root inside the container, which makes container escapes and tampering with mounted volumes far more dangerous.\n\nFix: Create an unprivileged user and switch to it with USER before CMD/ENTRYPOINT.",
+                "markdown": "Without a USER instruction the container's main process runs as root (UID 0). If the application is compromised, the attacker is root inside the container, which makes container escapes and tampering with mounted volumes far more dangerous.\n\n**Fix:** Create an unprivileged user and switch to it with USER before CMD/ENTRYPOINT."
+              },
+              "helpUri": "https://github.com/GavinDPinto/dockfix/blob/main/docs/rules.md#df001-root-user",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "5.0",
+                "tags": [
+                  "dockerfile",
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "DF002",
+              "name": "unpinned-base-image",
+              "shortDescription": {
+                "text": "Base image uses :latest or no tag"
+              },
+              "fullDescription": {
+                "text": "An image without a tag (or tagged :latest) resolves to whatever was published most recently. Builds stop being reproducible, and a new major version can silently break the image or pull in unreviewed changes."
+              },
+              "help": {
+                "text": "An image without a tag (or tagged :latest) resolves to whatever was published most recently. Builds stop being reproducible, and a new major version can silently break the image or pull in unreviewed changes.\n\nFix: Pin an explicit version tag, e.g. node:20.11-bookworm-slim.",
+                "markdown": "An image without a tag (or tagged :latest) resolves to whatever was published most recently. Builds stop being reproducible, and a new major version can silently break the image or pull in unreviewed changes.\n\n**Fix:** Pin an explicit version tag, e.g. node:20.11-bookworm-slim."
+              },
+              "helpUri": "https://github.com/GavinDPinto/dockfix/blob/main/docs/rules.md#df002-unpinned-base-image",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "5.0",
+                "tags": [
+                  "dockerfile",
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "DF003",
+              "name": "no-digest-pinning",
+              "shortDescription": {
+                "text": "Base image is not pinned by digest"
+              },
+              "fullDescription": {
+                "text": "Tags are mutable: the publisher can move node:20 to a different image at any time. Pinning by digest (image:tag@sha256:...) guarantees every build uses exactly the same bytes; tools like Renovate or Dependabot can keep the digest up to date."
+              },
+              "help": {
+                "text": "Tags are mutable: the publisher can move node:20 to a different image at any time. Pinning by digest (image:tag@sha256:...) guarantees every build uses exactly the same bytes; tools like Renovate or Dependabot can keep the digest up to date.\n\nFix: Append the image digest: FROM image:tag@sha256:<digest> (docker buildx imagetools inspect image:tag).",
+                "markdown": "Tags are mutable: the publisher can move node:20 to a different image at any time. Pinning by digest (image:tag@sha256:...) guarantees every build uses exactly the same bytes; tools like Renovate or Dependabot can keep the digest up to date.\n\n**Fix:** Append the image digest: FROM image:tag@sha256:<digest> (docker buildx imagetools inspect image:tag)."
+              },
+              "helpUri": "https://github.com/GavinDPinto/dockfix/blob/main/docs/rules.md#df003-no-digest-pinning",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "2.0",
+                "tags": [
+                  "dockerfile",
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "DF010",
+              "name": "apt-cache-not-cleaned",
+              "shortDescription": {
+                "text": "apt-get without removing /var/lib/apt/lists"
+              },
+              "fullDescription": {
+                "text": "apt-get update downloads package indexes into /var/lib/apt/lists (often 20-50 MB). Unless they are deleted in the same RUN, they are baked into that layer forever; deleting them in a later layer does not reclaim the space."
+              },
+              "help": {
+                "text": "apt-get update downloads package indexes into /var/lib/apt/lists (often 20-50 MB). Unless they are deleted in the same RUN, they are baked into that layer forever; deleting them in a later layer does not reclaim the space.\n\nFix: End the RUN with: && rm -rf /var/lib/apt/lists/*",
+                "markdown": "apt-get update downloads package indexes into /var/lib/apt/lists (often 20-50 MB). Unless they are deleted in the same RUN, they are baked into that layer forever; deleting them in a later layer does not reclaim the space.\n\n**Fix:** End the RUN with: && rm -rf /var/lib/apt/lists/*"
+              },
+              "helpUri": "https://github.com/GavinDPinto/dockfix/blob/main/docs/rules.md#df010-apt-cache-not-cleaned",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "tags": [
+                  "dockerfile",
+                  "size"
+                ]
+              }
+            },
+            {
+              "id": "DF011",
+              "name": "apt-install-recommends",
+              "shortDescription": {
+                "text": "apt-get install without --no-install-recommends"
+              },
+              "fullDescription": {
+                "text": "By default apt installs every \"recommended\" package as well, which frequently doubles the size of what you asked for. Note: some recommended packages matter (curl recommends ca-certificates), so list those explicitly when adding the flag."
+              },
+              "help": {
+                "text": "By default apt installs every \"recommended\" package as well, which frequently doubles the size of what you asked for. Note: some recommended packages matter (curl recommends ca-certificates), so list those explicitly when adding the flag.\n\nFix: Use: apt-get install -y --no-install-recommends <packages>",
+                "markdown": "By default apt installs every \"recommended\" package as well, which frequently doubles the size of what you asked for. Note: some recommended packages matter (curl recommends ca-certificates), so list those explicitly when adding the flag.\n\n**Fix:** Use: apt-get install -y --no-install-recommends <packages>"
+              },
+              "helpUri": "https://github.com/GavinDPinto/dockfix/blob/main/docs/rules.md#df011-apt-install-recommends",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "tags": [
+                  "dockerfile",
+                  "size"
+                ]
+              }
+            },
+            {
+              "id": "DF012",
+              "name": "apk-cache",
+              "shortDescription": {
+                "text": "apk add without --no-cache"
+              },
+              "fullDescription": {
+                "text": "apk keeps its package index in /var/cache/apk. --no-cache fetches a fresh index for the install and stores nothing, which also makes a separate `apk update` unnecessary."
+              },
+              "help": {
+                "text": "apk keeps its package index in /var/cache/apk. --no-cache fetches a fresh index for the install and stores nothing, which also makes a separate `apk update` unnecessary.\n\nFix: Use: apk add --no-cache <packages>",
+                "markdown": "apk keeps its package index in /var/cache/apk. --no-cache fetches a fresh index for the install and stores nothing, which also makes a separate `apk update` unnecessary.\n\n**Fix:** Use: apk add --no-cache <packages>"
+              },
+              "helpUri": "https://github.com/GavinDPinto/dockfix/blob/main/docs/rules.md#df012-apk-cache",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "tags": [
+                  "dockerfile",
+                  "size"
+                ]
+              }
+            },
+            {
+              "id": "DF013",
+              "name": "yum-dnf-cache",
+              "shortDescription": {
+                "text": "yum/dnf install without cleaning the cache"
+              },
+              "fullDescription": {
+                "text": "yum, dnf and microdnf keep metadata and downloaded RPMs under /var/cache. Without a `clean all` in the same RUN that cache ends up in the image layer."
+              },
+              "help": {
+                "text": "yum, dnf and microdnf keep metadata and downloaded RPMs under /var/cache. Without a `clean all` in the same RUN that cache ends up in the image layer.\n\nFix: End the RUN with: && yum clean all (or dnf/microdnf clean all)",
+                "markdown": "yum, dnf and microdnf keep metadata and downloaded RPMs under /var/cache. Without a `clean all` in the same RUN that cache ends up in the image layer.\n\n**Fix:** End the RUN with: && yum clean all (or dnf/microdnf clean all)"
+              },
+              "helpUri": "https://github.com/GavinDPinto/dockfix/blob/main/docs/rules.md#df013-yum-dnf-cache",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "tags": [
+                  "dockerfile",
+                  "size"
+                ]
+              }
+            },
+            {
+              "id": "DF014",
+              "name": "consecutive-run",
+              "shortDescription": {
+                "text": "Consecutive RUN instructions should be merged"
+              },
+              "fullDescription": {
+                "text": "Every RUN creates a new layer. Files created in one layer and deleted in a later one still take up space, and each layer adds overhead to pulls. Adjacent RUNs that belong together (especially `apt-get update` followed by `apt-get install`, which also causes stale-cache bugs when split) should be one RUN joined with &&."
+              },
+              "help": {
+                "text": "Every RUN creates a new layer. Files created in one layer and deleted in a later one still take up space, and each layer adds overhead to pulls. Adjacent RUNs that belong together (especially `apt-get update` followed by `apt-get install`, which also causes stale-cache bugs when split) should be one RUN joined with &&.\n\nFix: Join the commands into a single RUN with && and line continuations.",
+                "markdown": "Every RUN creates a new layer. Files created in one layer and deleted in a later one still take up space, and each layer adds overhead to pulls. Adjacent RUNs that belong together (especially `apt-get update` followed by `apt-get install`, which also causes stale-cache bugs when split) should be one RUN joined with &&.\n\n**Fix:** Join the commands into a single RUN with && and line continuations."
+              },
+              "helpUri": "https://github.com/GavinDPinto/dockfix/blob/main/docs/rules.md#df014-consecutive-run",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "tags": [
+                  "dockerfile",
+                  "size"
+                ]
+              }
+            },
+            {
+              "id": "DF020",
+              "name": "copy-before-deps",
+              "shortDescription": {
+                "text": "Whole build context copied before installing dependencies"
+              },
+              "fullDescription": {
+                "text": "Docker reuses a cached layer only if nothing it depends on changed. With `COPY . .` before `npm ci` / `pip install` / `go mod download` / `mvn package`, editing any source file invalidates the copy and forces every dependency to be downloaded again. Copying just the manifest and lock files first lets the dependency layer stay cached until the dependencies actually change."
+              },
+              "help": {
+                "text": "Docker reuses a cached layer only if nothing it depends on changed. With `COPY . .` before `npm ci` / `pip install` / `go mod download` / `mvn package`, editing any source file invalidates the copy and forces every dependency to be downloaded again. Copying just the manifest and lock files first lets the dependency layer stay cached until the dependencies actually change.\n\nFix: COPY the dependency manifests first, install dependencies, then COPY the rest of the source.",
+                "markdown": "Docker reuses a cached layer only if nothing it depends on changed. With `COPY . .` before `npm ci` / `pip install` / `go mod download` / `mvn package`, editing any source file invalidates the copy and forces every dependency to be downloaded again. Copying just the manifest and lock files first lets the dependency layer stay cached until the dependencies actually change.\n\n**Fix:** COPY the dependency manifests first, install dependencies, then COPY the rest of the source."
+              },
+              "helpUri": "https://github.com/GavinDPinto/dockfix/blob/main/docs/rules.md#df020-copy-before-deps",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "tags": [
+                  "dockerfile",
+                  "build-speed"
+                ]
+              }
+            },
+            {
+              "id": "DF030",
+              "name": "secret-in-env-arg",
+              "shortDescription": {
+                "text": "Secret passed via ENV or ARG"
+              },
+              "fullDescription": {
+                "text": "ENV values are stored in the image config and visible to anyone who can pull the image (docker inspect). ARG values are recorded in the image history (docker history) of every layer that uses them. Neither is a safe place for passwords, tokens or keys."
+              },
+              "help": {
+                "text": "ENV values are stored in the image config and visible to anyone who can pull the image (docker inspect). ARG values are recorded in the image history (docker history) of every layer that uses them. Neither is a safe place for passwords, tokens or keys.\n\nFix: Use a BuildKit secret mount (RUN --mount=type=secret,id=name ...) for build-time secrets, and inject runtime secrets from your orchestrator.",
+                "markdown": "ENV values are stored in the image config and visible to anyone who can pull the image (docker inspect). ARG values are recorded in the image history (docker history) of every layer that uses them. Neither is a safe place for passwords, tokens or keys.\n\n**Fix:** Use a BuildKit secret mount (RUN --mount=type=secret,id=name ...) for build-time secrets, and inject runtime secrets from your orchestrator."
+              },
+              "helpUri": "https://github.com/GavinDPinto/dockfix/blob/main/docs/rules.md#df030-secret-in-env-arg",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "8.0",
+                "tags": [
+                  "dockerfile",
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "DF031",
+              "name": "add-instead-of-copy",
+              "shortDescription": {
+                "text": "ADD used where COPY is sufficient"
+              },
+              "fullDescription": {
+                "text": "ADD has implicit behaviour: it auto-extracts local tar archives and downloads remote URLs without verification. COPY does only what it says, so it is preferred whenever you are just copying files from the build context."
+              },
+              "help": {
+                "text": "ADD has implicit behaviour: it auto-extracts local tar archives and downloads remote URLs without verification. COPY does only what it says, so it is preferred whenever you are just copying files from the build context.\n\nFix: Replace ADD with COPY.",
+                "markdown": "ADD has implicit behaviour: it auto-extracts local tar archives and downloads remote URLs without verification. COPY does only what it says, so it is preferred whenever you are just copying files from the build context.\n\n**Fix:** Replace ADD with COPY."
+              },
+              "helpUri": "https://github.com/GavinDPinto/dockfix/blob/main/docs/rules.md#df031-add-instead-of-copy",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "5.0",
+                "tags": [
+                  "dockerfile",
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "DF032",
+              "name": "curl-pipe-shell",
+              "shortDescription": {
+                "text": "Remote script piped into a shell"
+              },
+              "fullDescription": {
+                "text": "`curl ... | sh` executes whatever the server returns, with no integrity check, as root during the build. A compromised or spoofed server (or a truncated download) runs arbitrary code in your image."
+              },
+              "help": {
+                "text": "`curl ... | sh` executes whatever the server returns, with no integrity check, as root during the build. A compromised or spoofed server (or a truncated download) runs arbitrary code in your image.\n\nFix: Download the script to a file, verify its checksum (sha256sum -c), then run it; or install the tool from a package manager or a pinned release artifact.",
+                "markdown": "`curl ... | sh` executes whatever the server returns, with no integrity check, as root during the build. A compromised or spoofed server (or a truncated download) runs arbitrary code in your image.\n\n**Fix:** Download the script to a file, verify its checksum (sha256sum -c), then run it; or install the tool from a package manager or a pinned release artifact."
+              },
+              "helpUri": "https://github.com/GavinDPinto/dockfix/blob/main/docs/rules.md#df032-curl-pipe-shell",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "security-severity": "5.0",
+                "tags": [
+                  "dockerfile",
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "DF040",
+              "name": "missing-healthcheck",
+              "shortDescription": {
+                "text": "No HEALTHCHECK instruction"
+              },
+              "fullDescription": {
+                "text": "Without a HEALTHCHECK, Docker (and Compose/Swarm) only know whether the process is running, not whether it is actually serving. A health check lets them restart or stop routing to a hung container. (Kubernetes ignores HEALTHCHECK and uses probes instead; disable this rule if you only deploy there.)"
+              },
+              "help": {
+                "text": "Without a HEALTHCHECK, Docker (and Compose/Swarm) only know whether the process is running, not whether it is actually serving. A health check lets them restart or stop routing to a hung container. (Kubernetes ignores HEALTHCHECK and uses probes instead; disable this rule if you only deploy there.)\n\nFix: Add e.g. HEALTHCHECK --interval=30s --timeout=3s CMD curl -fsS http://localhost:8080/health || exit 1",
+                "markdown": "Without a HEALTHCHECK, Docker (and Compose/Swarm) only know whether the process is running, not whether it is actually serving. A health check lets them restart or stop routing to a hung container. (Kubernetes ignores HEALTHCHECK and uses probes instead; disable this rule if you only deploy there.)\n\n**Fix:** Add e.g. HEALTHCHECK --interval=30s --timeout=3s CMD curl -fsS http://localhost:8080/health || exit 1"
+              },
+              "helpUri": "https://github.com/GavinDPinto/dockfix/blob/main/docs/rules.md#df040-missing-healthcheck",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "tags": [
+                  "dockerfile",
+                  "best-practice"
+                ]
+              }
+            },
+            {
+              "id": "DF041",
+              "name": "missing-dockerignore",
+              "shortDescription": {
+                "text": "No .dockerignore file"
+              },
+              "fullDescription": {
+                "text": "Without a .dockerignore the whole directory (including .git, node_modules, build output and local secrets like .env) is sent to the builder. That slows every build, busts the cache for COPY . on unrelated changes, and can leak files into the image."
+              },
+              "help": {
+                "text": "Without a .dockerignore the whole directory (including .git, node_modules, build output and local secrets like .env) is sent to the builder. That slows every build, busts the cache for COPY . on unrelated changes, and can leak files into the image.\n\nFix: Create a .dockerignore next to the Dockerfile listing at least .git, node_modules, build output and .env files.",
+                "markdown": "Without a .dockerignore the whole directory (including .git, node_modules, build output and local secrets like .env) is sent to the builder. That slows every build, busts the cache for COPY . on unrelated changes, and can leak files into the image.\n\n**Fix:** Create a .dockerignore next to the Dockerfile listing at least .git, node_modules, build output and .env files."
+              },
+              "helpUri": "https://github.com/GavinDPinto/dockfix/blob/main/docs/rules.md#df041-missing-dockerignore",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "tags": [
+                  "dockerfile",
+                  "build-speed"
+                ]
+              }
+            },
+            {
+              "id": "DF042",
+              "name": "dockerignore-incomplete",
+              "shortDescription": {
+                "text": ".dockerignore does not exclude .git or node_modules"
+              },
+              "fullDescription": {
+                "text": ".git (full repository history) and node_modules (platform-specific, often hundreds of MB) should never be part of the build context: they slow down context upload, invalidate COPY caching on every commit, and host node_modules can contain binaries built for the wrong OS."
+              },
+              "help": {
+                "text": ".git (full repository history) and node_modules (platform-specific, often hundreds of MB) should never be part of the build context: they slow down context upload, invalidate COPY caching on every commit, and host node_modules can contain binaries built for the wrong OS.\n\nFix: Add the missing entries to .dockerignore.",
+                "markdown": ".git (full repository history) and node_modules (platform-specific, often hundreds of MB) should never be part of the build context: they slow down context upload, invalidate COPY caching on every commit, and host node_modules can contain binaries built for the wrong OS.\n\n**Fix:** Add the missing entries to .dockerignore."
+              },
+              "helpUri": "https://github.com/GavinDPinto/dockfix/blob/main/docs/rules.md#df042-dockerignore-incomplete",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "tags": [
+                  "dockerfile",
+                  "build-speed"
+                ]
+              }
+            },
+            {
+              "id": "DF050",
+              "name": "single-stage-compiled",
+              "shortDescription": {
+                "text": "Compiled language built in a single stage"
+              },
+              "fullDescription": {
+                "text": "A single-stage build of a compiled language ships the compiler, build tools, dependency caches and source code in the final image: typically 500 MB-1 GB where the application needs a few MB. A multi-stage build compiles in one stage and copies only the artifact into a small runtime image, shrinking size and attack surface."
+              },
+              "help": {
+                "text": "A single-stage build of a compiled language ships the compiler, build tools, dependency caches and source code in the final image: typically 500 MB-1 GB where the application needs a few MB. A multi-stage build compiles in one stage and copies only the artifact into a small runtime image, shrinking size and attack surface.\n\nFix: Split into a build stage and a minimal runtime stage (see the suggested Dockerfile).",
+                "markdown": "A single-stage build of a compiled language ships the compiler, build tools, dependency caches and source code in the final image: typically 500 MB-1 GB where the application needs a few MB. A multi-stage build compiles in one stage and copies only the artifact into a small runtime image, shrinking size and attack surface.\n\n**Fix:** Split into a build stage and a minimal runtime stage (see the suggested Dockerfile)."
+              },
+              "helpUri": "https://github.com/GavinDPinto/dockfix/blob/main/docs/rules.md#df050-single-stage-compiled",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "tags": [
+                  "dockerfile",
+                  "size"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "DF041",
+          "ruleIndex": 13,
+          "level": "warning",
+          "message": {
+            "text": "No .dockerignore in the build context (testdata/fixtures/terrible). Fix: Create .dockerignore containing at least: .git, .env, *.log, node_modules, npm-debug.log"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1,
+                  "endLine": 1
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF001",
+          "ruleIndex": 0,
+          "level": "warning",
+          "message": {
+            "text": "No USER instruction: the container runs as root. Fix: Add an \"app\" user (groupadd/useradd) and USER app before CMD/ENTRYPOINT. Make sure files the app writes to are owned by that user (COPY --chown)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1,
+                  "endLine": 1
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF002",
+          "ruleIndex": 1,
+          "level": "warning",
+          "message": {
+            "text": "Base image \"ubuntu\" has no tag and resolves to :latest. Fix: Pin a version, e.g. ubuntu:24.04."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1,
+                  "endLine": 1
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF003",
+          "ruleIndex": 2,
+          "level": "note",
+          "message": {
+            "text": "Base image \"ubuntu\" is not pinned by digest. Fix: Append the image digest: FROM image:tag@sha256:<digest> (docker buildx imagetools inspect image:tag)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1,
+                  "endLine": 1
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF040",
+          "ruleIndex": 12,
+          "level": "note",
+          "message": {
+            "text": "Final stage has no HEALTHCHECK. Fix: Add e.g. HEALTHCHECK --interval=30s --timeout=3s CMD curl -fsS http://localhost:8080/health || exit 1"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1,
+                  "endLine": 1
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF030",
+          "ruleIndex": 9,
+          "level": "error",
+          "message": {
+            "text": "ENV AWS_SECRET_ACCESS_KEY bakes a secret into the image config (visible via docker inspect). Fix: Remove it and use `RUN --mount=type=secret,id=aws_secret_access_key,env=AWS_SECRET_ACCESS_KEY <cmd>` at build time (docker build --secret id=aws_secret_access_key,env=AWS_SECRET_ACCESS_KEY), or inject it at runtime."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 4,
+                  "endLine": 4
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF030",
+          "ruleIndex": 9,
+          "level": "error",
+          "message": {
+            "text": "ARG DB_PASSWORD looks like a secret; build-arg values are recorded in the image history. Fix: Remove it and use `RUN --mount=type=secret,id=db_password,env=DB_PASSWORD <cmd>` at build time (docker build --secret id=db_password,env=DB_PASSWORD), or inject it at runtime."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 5,
+                  "endLine": 5
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF030",
+          "ruleIndex": 9,
+          "level": "error",
+          "message": {
+            "text": "ARG NPM_TOKEN looks like a secret; build-arg values are recorded in the image history. Fix: Remove it and use `RUN --mount=type=secret,id=npm_token,env=NPM_TOKEN <cmd>` at build time (docker build --secret id=npm_token,env=NPM_TOKEN), or inject it at runtime."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 6,
+                  "endLine": 6
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF010",
+          "ruleIndex": 3,
+          "level": "warning",
+          "message": {
+            "text": "apt-get leaves its package lists in /var/lib/apt/lists in this layer. Fix: End the RUN with: && rm -rf /var/lib/apt/lists/*"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 8,
+                  "endLine": 8
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF014",
+          "ruleIndex": 7,
+          "level": "warning",
+          "message": {
+            "text": "4 consecutive RUN instructions create 4 layers. Fix: Join the commands into a single RUN with && and line continuations."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 8,
+                  "endLine": 11
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF010",
+          "ruleIndex": 3,
+          "level": "warning",
+          "message": {
+            "text": "apt-get leaves its package lists in /var/lib/apt/lists in this layer. Fix: End the RUN with: && rm -rf /var/lib/apt/lists/*"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 9,
+                  "endLine": 9
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF011",
+          "ruleIndex": 4,
+          "level": "note",
+          "message": {
+            "text": "apt-get install also installs recommended packages. Fix: Use: apt-get install -y --no-install-recommends <packages>"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 9,
+                  "endLine": 9
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF032",
+          "ruleIndex": 11,
+          "level": "warning",
+          "message": {
+            "text": "Remote script executed without verification (curl ... | bash). Fix: Download the script to a file, verify its checksum (sha256sum -c), then run it; or install the tool from a package manager or a pinned release artifact."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 10,
+                  "endLine": 10
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF010",
+          "ruleIndex": 3,
+          "level": "warning",
+          "message": {
+            "text": "apt-get leaves its package lists in /var/lib/apt/lists in this layer. Fix: End the RUN with: && rm -rf /var/lib/apt/lists/*"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 11,
+                  "endLine": 11
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF011",
+          "ruleIndex": 4,
+          "level": "note",
+          "message": {
+            "text": "apt-get install also installs recommended packages. Fix: Use: apt-get install -y --no-install-recommends <packages>"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 11,
+                  "endLine": 11
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF020",
+          "ruleIndex": 8,
+          "level": "warning",
+          "message": {
+            "text": "Whole build context copied before `npm install` (line 15); any source change re-installs all Node.js (npm) dependencies. Fix: COPY package*.json first and run `npm install` before copying the rest of the source."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 13,
+                  "endLine": 13
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF031",
+          "ruleIndex": 10,
+          "level": "warning",
+          "message": {
+            "text": "ADD . copies local files; use COPY. Fix: Replace ADD with COPY."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 13,
+                  "endLine": 13
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF014",
+          "ruleIndex": 7,
+          "level": "warning",
+          "message": {
+            "text": "3 consecutive RUN instructions create 3 layers. Fix: Join the commands into a single RUN with && and line continuations."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 15,
+                  "endLine": 17
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DF031",
+          "ruleIndex": 10,
+          "level": "warning",
+          "message": {
+            "text": "ADD downloads a remote file without verifying it. Fix: Add --checksum=sha256:<digest> to the ADD, or download with curl in a RUN and verify with sha256sum."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/terrible/Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 19,
+                  "endLine": 19
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+--- a/testdata/fixtures/node/Dockerfile
++++ b/testdata/fixtures/node/Dockerfile
+@@ -1,14 +1,18 @@
+ FROM node:20
+ 
+-RUN apt-get update
+-RUN apt-get install -y python3 make g++
++RUN apt-get update && \
++    apt-get install -y python3 make g++ && \
++    rm -rf /var/lib/apt/lists/*
+ 
+ WORKDIR /usr/src/app
+ 
++COPY package*.json ./
++RUN npm ci
+ # Copy the application
+ COPY . .
+-RUN npm ci && npm run build
++RUN npm run build
+ 
++USER node
+ ENV NODE_ENV=production
+ EXPOSE 3000
+ CMD ["node", "dist/server.js"]
+
+4 fixes:
+  DF001 root-user
+  DF010 apt-cache-not-cleaned
+  DF014 consecutive-run
+  DF020 copy-before-deps
+
+! 4 problems need manual attention (DF042, DF003, DF040, DF011); run dockfix lint for details
+
+Run dockfix fix --write to apply these changes.

@@ -1,0 +1,18 @@
+{
+  "tool": "dockfix",
+  "version": "test",
+  "files": [
+    {
+      "path": "testdata/fixtures/clean/Dockerfile",
+      "findings": []
+    }
+  ],
+  "summary": {
+    "files": 1,
+    "errors": 0,
+    "warnings": 0,
+    "info": 0,
+    "fixable": 0,
+    "unsafeFixable": 0
+  }
+}

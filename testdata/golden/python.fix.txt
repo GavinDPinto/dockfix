@@ -1,0 +1,34 @@
+--- a/testdata/fixtures/python/Dockerfile
++++ b/testdata/fixtures/python/Dockerfile
+@@ -4,13 +4,18 @@
+     PYTHONUNBUFFERED=1
+ ENV DJANGO_SECRET_KEY=change-me-in-production
+ 
+-RUN apt-get update && apt-get install -y --no-install-recommends libpq5
++RUN apt-get update && apt-get install -y --no-install-recommends libpq5 && \
++    rm -rf /var/lib/apt/lists/*
+ 
+ WORKDIR /app
++COPY requirements.txt /app/
++COPY requirements/base.txt /app/requirements/
++RUN pip install --no-cache-dir -r requirements.txt
+ COPY . /app
+-RUN pip install --no-cache-dir -r requirements.txt
+ 
+-ADD config/gunicorn.conf.py /app/config/
++COPY config/gunicorn.conf.py /app/config/
+ 
++RUN groupadd --system app && useradd --system --gid app --create-home app
++USER app
+ EXPOSE 8000
+ CMD gunicorn app.wsgi:application --config config/gunicorn.conf.py
+
+4 fixes:
+  DF001 root-user
+  DF010 apt-cache-not-cleaned
+  DF020 copy-before-deps
+  DF031 add-instead-of-copy
+
+! 4 problems need manual attention (DF041, DF003, DF040, DF030); run dockfix lint for details
+
+Run dockfix fix --write to apply these changes.

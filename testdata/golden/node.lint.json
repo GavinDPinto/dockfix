@@ -1,0 +1,127 @@
+{
+  "tool": "dockfix",
+  "version": "test",
+  "files": [
+    {
+      "path": "testdata/fixtures/node/Dockerfile",
+      "findings": [
+        {
+          "rule": "DF042",
+          "name": "dockerignore-incomplete",
+          "category": "build-speed",
+          "severity": "warning",
+          "line": 0,
+          "endLine": 0,
+          "message": ".dockerignore does not exclude node_modules",
+          "explanation": ".git (full repository history) and node_modules (platform-specific, often hundreds of MB) should never be part of the build context: they slow down context upload, invalidate COPY caching on every commit, and host node_modules can contain binaries built for the wrong OS.",
+          "fix": "Add node_modules to .dockerignore.",
+          "fixable": "none"
+        },
+        {
+          "rule": "DF001",
+          "name": "root-user",
+          "category": "security",
+          "severity": "warning",
+          "line": 1,
+          "endLine": 1,
+          "message": "No USER instruction: the container runs as root",
+          "explanation": "Without a USER instruction the container's main process runs as root (UID 0). If the application is compromised, the attacker is root inside the container, which makes container escapes and tampering with mounted volumes far more dangerous.",
+          "fix": "Add \"USER node\" (the node image ships a \"node\" user) before CMD/ENTRYPOINT. Make sure files the app writes to are owned by that user (COPY --chown).",
+          "fixable": "safe"
+        },
+        {
+          "rule": "DF003",
+          "name": "no-digest-pinning",
+          "category": "security",
+          "severity": "info",
+          "line": 1,
+          "endLine": 1,
+          "message": "Base image \"node:20\" is not pinned by digest",
+          "explanation": "Tags are mutable: the publisher can move node:20 to a different image at any time. Pinning by digest (image:tag@sha256:...) guarantees every build uses exactly the same bytes; tools like Renovate or Dependabot can keep the digest up to date.",
+          "fix": "Append the image digest: FROM image:tag@sha256:<digest> (docker buildx imagetools inspect image:tag).",
+          "fixable": "none"
+        },
+        {
+          "rule": "DF040",
+          "name": "missing-healthcheck",
+          "category": "best-practice",
+          "severity": "info",
+          "line": 1,
+          "endLine": 1,
+          "message": "Final stage has no HEALTHCHECK",
+          "explanation": "Without a HEALTHCHECK, Docker (and Compose/Swarm) only know whether the process is running, not whether it is actually serving. A health check lets them restart or stop routing to a hung container. (Kubernetes ignores HEALTHCHECK and uses probes instead; disable this rule if you only deploy there.)",
+          "fix": "Add e.g. HEALTHCHECK --interval=30s --timeout=3s CMD curl -fsS http://localhost:8080/health || exit 1",
+          "fixable": "none"
+        },
+        {
+          "rule": "DF010",
+          "name": "apt-cache-not-cleaned",
+          "category": "size",
+          "severity": "warning",
+          "line": 3,
+          "endLine": 3,
+          "message": "apt-get leaves its package lists in /var/lib/apt/lists in this layer",
+          "explanation": "apt-get update downloads package indexes into /var/lib/apt/lists (often 20-50 MB). Unless they are deleted in the same RUN, they are baked into that layer forever; deleting them in a later layer does not reclaim the space.",
+          "fix": "End the RUN with: && rm -rf /var/lib/apt/lists/*",
+          "fixable": "safe"
+        },
+        {
+          "rule": "DF014",
+          "name": "consecutive-run",
+          "category": "size",
+          "severity": "warning",
+          "line": 3,
+          "endLine": 4,
+          "message": "2 consecutive RUN instructions create 2 layers",
+          "explanation": "Every RUN creates a new layer. Files created in one layer and deleted in a later one still take up space, and each layer adds overhead to pulls. Adjacent RUNs that belong together (especially `apt-get update` followed by `apt-get install`, which also causes stale-cache bugs when split) should be one RUN joined with &&.",
+          "fix": "Join the commands into a single RUN with && and line continuations.",
+          "fixable": "safe"
+        },
+        {
+          "rule": "DF010",
+          "name": "apt-cache-not-cleaned",
+          "category": "size",
+          "severity": "warning",
+          "line": 4,
+          "endLine": 4,
+          "message": "apt-get leaves its package lists in /var/lib/apt/lists in this layer",
+          "explanation": "apt-get update downloads package indexes into /var/lib/apt/lists (often 20-50 MB). Unless they are deleted in the same RUN, they are baked into that layer forever; deleting them in a later layer does not reclaim the space.",
+          "fix": "End the RUN with: && rm -rf /var/lib/apt/lists/*",
+          "fixable": "safe"
+        },
+        {
+          "rule": "DF011",
+          "name": "apt-install-recommends",
+          "category": "size",
+          "severity": "info",
+          "line": 4,
+          "endLine": 4,
+          "message": "apt-get install also installs recommended packages",
+          "explanation": "By default apt installs every \"recommended\" package as well, which frequently doubles the size of what you asked for. Note: some recommended packages matter (curl recommends ca-certificates), so list those explicitly when adding the flag.",
+          "fix": "Use: apt-get install -y --no-install-recommends <packages>",
+          "fixable": "unsafe"
+        },
+        {
+          "rule": "DF020",
+          "name": "copy-before-deps",
+          "category": "build-speed",
+          "severity": "warning",
+          "line": 9,
+          "endLine": 9,
+          "message": "Whole build context copied before `npm ci` (line 10); any source change re-installs all Node.js (npm) dependencies",
+          "explanation": "Docker reuses a cached layer only if nothing it depends on changed. With `COPY . .` before `npm ci` / `pip install` / `go mod download` / `mvn package`, editing any source file invalidates the copy and forces every dependency to be downloaded again. Copying just the manifest and lock files first lets the dependency layer stay cached until the dependencies actually change.",
+          "fix": "COPY package*.json first and run `npm ci` before copying the rest of the source.",
+          "fixable": "safe"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "files": 1,
+    "errors": 0,
+    "warnings": 6,
+    "info": 3,
+    "fixable": 5,
+    "unsafeFixable": 1
+  }
+}

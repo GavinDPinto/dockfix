@@ -1,0 +1,33 @@
+testdata/fixtures/python/Dockerfile
+   -  warning  DF041  No .dockerignore in the build context (testdata/fixtures/python)
+        ↳ Create .dockerignore containing at least: .git, .env, *.log
+   1  warning  DF001  No USER instruction: the container runs as root  [fixable]
+        │ FROM python:3.12-slim
+        ↳ Add an "app" user (groupadd/useradd) and USER app before CMD/ENTRYPOINT. Make sure files the
+          app writes to are owned by that user (COPY --chown).
+   1  info     DF003  Base image "python:3.12-slim" is not pinned by digest
+        │ FROM python:3.12-slim
+        ↳ Append the image digest: FROM image:tag@sha256:<digest> (docker buildx imagetools inspect
+          image:tag).
+   1  info     DF040  Final stage has no HEALTHCHECK
+        │ FROM python:3.12-slim
+        ↳ Add e.g. HEALTHCHECK --interval=30s --timeout=3s CMD curl -fsS http://localhost:8080/health
+          || exit 1
+   5  error    DF030  ENV DJANGO_SECRET_KEY bakes a secret into the image config (visible via docker inspect)
+        │ ENV DJANGO_SECRET_KEY=change-me-in-production
+        ↳ Remove it and use `RUN --mount=type=secret,id=django_secret_key,env=DJANGO_SECRET_KEY <cmd>`
+          at build time (docker build --secret id=django_secret_key,env=DJANGO_SECRET_KEY), or inject
+          it at runtime.
+   7  warning  DF010  apt-get leaves its package lists in /var/lib/apt/lists in this layer  [fixable]
+        │ RUN apt-get update && apt-get install -y --no-install-recommends libpq5
+        ↳ End the RUN with: && rm -rf /var/lib/apt/lists/*
+  10  warning  DF020  Whole build context copied before `pip install --no-cache-dir -r requirements.txt` (line 11); any source change re-installs all Python (pip) dependencies  [fixable]
+        │ COPY . /app
+        ↳ COPY requirements.txt requirements/base.txt first and run
+          `pip install --no-cache-dir -r requirements.txt` before copying the rest of the source.
+  13  warning  DF031  ADD config/gunicorn.conf.py copies local files; use COPY  [fixable]
+        │ ADD config/gunicorn.conf.py /app/config/
+        ↳ Replace ADD with COPY.
+
+✖ 8 problems (1 error, 5 warnings, 2 info) in 1 file
+  4 fixable with dockfix fix --write

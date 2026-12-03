@@ -1,0 +1,132 @@
+testdata/fixtures/terrible/Dockerfile
+   -  warning  DF041  No .dockerignore in the build context (testdata/fixtures/terrible)
+        why: Without a .dockerignore the whole directory (including .git, node_modules, build output
+        and local secrets like .env) is sent to the builder. That slows every build, busts the cache
+        for COPY . on unrelated changes, and can leak files into the image.
+        ↳ Create .dockerignore containing at least: .git, .env, *.log, node_modules, npm-debug.log
+   1  warning  DF001  No USER instruction: the container runs as root  [fixable]
+        │ FROM ubuntu
+        why: Without a USER instruction the container's main process runs as root (UID 0). If the
+        application is compromised, the attacker is root inside the container, which makes container
+        escapes and tampering with mounted volumes far more dangerous.
+        ↳ Add an "app" user (groupadd/useradd) and USER app before CMD/ENTRYPOINT. Make sure files the
+          app writes to are owned by that user (COPY --chown).
+   1  warning  DF002  Base image "ubuntu" has no tag and resolves to :latest
+        │ FROM ubuntu
+        why: An image without a tag (or tagged :latest) resolves to whatever was published most
+        recently. Builds stop being reproducible, and a new major version can silently break the
+        image or pull in unreviewed changes.
+        ↳ Pin a version, e.g. ubuntu:24.04.
+   1  info     DF003  Base image "ubuntu" is not pinned by digest
+        │ FROM ubuntu
+        why: Tags are mutable: the publisher can move node:20 to a different image at any time.
+        Pinning by digest (image:tag@sha256:...) guarantees every build uses exactly the same bytes;
+        tools like Renovate or Dependabot can keep the digest up to date.
+        ↳ Append the image digest: FROM image:tag@sha256:<digest> (docker buildx imagetools inspect
+          image:tag).
+   1  info     DF040  Final stage has no HEALTHCHECK
+        │ FROM ubuntu
+        why: Without a HEALTHCHECK, Docker (and Compose/Swarm) only know whether the process is
+        running, not whether it is actually serving. A health check lets them restart or stop
+        routing to a hung container. (Kubernetes ignores HEALTHCHECK and uses probes instead;
+        disable this rule if you only deploy there.)
+        ↳ Add e.g. HEALTHCHECK --interval=30s --timeout=3s CMD curl -fsS http://localhost:8080/health
+          || exit 1
+   4  error    DF030  ENV AWS_SECRET_ACCESS_KEY bakes a secret into the image config (visible via docker inspect)
+        │ ENV AWS_SECRET_ACCESS_KEY=not-a-real-key-but-still-bad
+        why: ENV values are stored in the image config and visible to anyone who can pull the image
+        (docker inspect). ARG values are recorded in the image history (docker history) of every
+        layer that uses them. Neither is a safe place for passwords, tokens or keys.
+        ↳ Remove it and use
+          `RUN --mount=type=secret,id=aws_secret_access_key,env=AWS_SECRET_ACCESS_KEY <cmd>` at build
+          time (docker build --secret id=aws_secret_access_key,env=AWS_SECRET_ACCESS_KEY), or inject
+          it at runtime.
+   5  error    DF030  ARG DB_PASSWORD looks like a secret; build-arg values are recorded in the image history
+        │ ARG DB_PASSWORD=hunter2
+        why: ENV values are stored in the image config and visible to anyone who can pull the image
+        (docker inspect). ARG values are recorded in the image history (docker history) of every
+        layer that uses them. Neither is a safe place for passwords, tokens or keys.
+        ↳ Remove it and use `RUN --mount=type=secret,id=db_password,env=DB_PASSWORD <cmd>` at build
+          time (docker build --secret id=db_password,env=DB_PASSWORD), or inject it at runtime.
+   6  error    DF030  ARG NPM_TOKEN looks like a secret; build-arg values are recorded in the image history
+        │ ARG NPM_TOKEN
+        why: ENV values are stored in the image config and visible to anyone who can pull the image
+        (docker inspect). ARG values are recorded in the image history (docker history) of every
+        layer that uses them. Neither is a safe place for passwords, tokens or keys.
+        ↳ Remove it and use `RUN --mount=type=secret,id=npm_token,env=NPM_TOKEN <cmd>` at build time
+          (docker build --secret id=npm_token,env=NPM_TOKEN), or inject it at runtime.
+   8  warning  DF010  apt-get leaves its package lists in /var/lib/apt/lists in this layer  [fixable]
+        │ RUN apt-get update
+        why: apt-get update downloads package indexes into /var/lib/apt/lists (often 20-50 MB).
+        Unless they are deleted in the same RUN, they are baked into that layer forever; deleting
+        them in a later layer does not reclaim the space.
+        ↳ End the RUN with: && rm -rf /var/lib/apt/lists/*
+   8  warning  DF014  4 consecutive RUN instructions create 4 layers  [fixable]
+        │ RUN apt-get update …
+        why: Every RUN creates a new layer. Files created in one layer and deleted in a later one
+        still take up space, and each layer adds overhead to pulls. Adjacent RUNs that belong
+        together (especially `apt-get update` followed by `apt-get install`, which also causes
+        stale-cache bugs when split) should be one RUN joined with &&.
+        ↳ Join the commands into a single RUN with && and line continuations.
+   9  warning  DF010  apt-get leaves its package lists in /var/lib/apt/lists in this layer  [fixable]
+        │ RUN apt-get install -y curl python3 python3-pip git
+        why: apt-get update downloads package indexes into /var/lib/apt/lists (often 20-50 MB).
+        Unless they are deleted in the same RUN, they are baked into that layer forever; deleting
+        them in a later layer does not reclaim the space.
+        ↳ End the RUN with: && rm -rf /var/lib/apt/lists/*
+   9  info     DF011  apt-get install also installs recommended packages  [fixable with --unsafe]
+        │ RUN apt-get install -y curl python3 python3-pip git
+        why: By default apt installs every "recommended" package as well, which frequently doubles
+        the size of what you asked for. Note: some recommended packages matter (curl recommends
+        ca-certificates), so list those explicitly when adding the flag.
+        ↳ Use: apt-get install -y --no-install-recommends <packages>
+  10  warning  DF032  Remote script executed without verification (curl ... | bash)
+        │ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+        why: `curl ... | sh` executes whatever the server returns, with no integrity check, as root
+        during the build. A compromised or spoofed server (or a truncated download) runs arbitrary
+        code in your image.
+        ↳ Download the script to a file, verify its checksum (sha256sum -c), then run it; or install
+          the tool from a package manager or a pinned release artifact.
+  11  warning  DF010  apt-get leaves its package lists in /var/lib/apt/lists in this layer  [fixable]
+        │ RUN apt-get install -y nodejs
+        why: apt-get update downloads package indexes into /var/lib/apt/lists (often 20-50 MB).
+        Unless they are deleted in the same RUN, they are baked into that layer forever; deleting
+        them in a later layer does not reclaim the space.
+        ↳ End the RUN with: && rm -rf /var/lib/apt/lists/*
+  11  info     DF011  apt-get install also installs recommended packages  [fixable with --unsafe]
+        │ RUN apt-get install -y nodejs
+        why: By default apt installs every "recommended" package as well, which frequently doubles
+        the size of what you asked for. Note: some recommended packages matter (curl recommends
+        ca-certificates), so list those explicitly when adding the flag.
+        ↳ Use: apt-get install -y --no-install-recommends <packages>
+  13  warning  DF020  Whole build context copied before `npm install` (line 15); any source change re-installs all Node.js (npm) dependencies
+        │ ADD . /app
+        why: Docker reuses a cached layer only if nothing it depends on changed. With `COPY . .`
+        before `npm ci` / `pip install` / `go mod download` / `mvn package`, editing any source file
+        invalidates the copy and forces every dependency to be downloaded again. Copying just the
+        manifest and lock files first lets the dependency layer stay cached until the dependencies
+        actually change.
+        ↳ COPY package*.json first and run `npm install` before copying the rest of the source.
+  13  warning  DF031  ADD . copies local files; use COPY  [fixable]
+        │ ADD . /app
+        why: ADD has implicit behaviour: it auto-extracts local tar archives and downloads remote
+        URLs without verification. COPY does only what it says, so it is preferred whenever you are
+        just copying files from the build context.
+        ↳ Replace ADD with COPY.
+  15  warning  DF014  3 consecutive RUN instructions create 3 layers  [fixable]
+        │ RUN npm install …
+        why: Every RUN creates a new layer. Files created in one layer and deleted in a later one
+        still take up space, and each layer adds overhead to pulls. Adjacent RUNs that belong
+        together (especially `apt-get update` followed by `apt-get install`, which also causes
+        stale-cache bugs when split) should be one RUN joined with &&.
+        ↳ Join the commands into a single RUN with && and line continuations.
+  19  warning  DF031  ADD downloads a remote file without verifying it
+        │ ADD https://example.com/tools/healthcheck.sh /usr/local/bin/healthcheck.sh
+        why: ADD has implicit behaviour: it auto-extracts local tar archives and downloads remote
+        URLs without verification. COPY does only what it says, so it is preferred whenever you are
+        just copying files from the build context.
+        ↳ Add --checksum=sha256:<digest> to the ADD, or download with curl in a RUN and verify with
+          sha256sum.
+
+✖ 19 problems (3 errors, 12 warnings, 4 info) in 1 file
+  7 fixable with dockfix fix --write (2 more with --unsafe)

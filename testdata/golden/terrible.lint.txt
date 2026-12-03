@@ -1,0 +1,70 @@
+testdata/fixtures/terrible/Dockerfile
+   -  warning  DF041  No .dockerignore in the build context (testdata/fixtures/terrible)
+        ↳ Create .dockerignore containing at least: .git, .env, *.log, node_modules, npm-debug.log
+   1  warning  DF001  No USER instruction: the container runs as root  [fixable]
+        │ FROM ubuntu
+        ↳ Add an "app" user (groupadd/useradd) and USER app before CMD/ENTRYPOINT. Make sure files the
+          app writes to are owned by that user (COPY --chown).
+   1  warning  DF002  Base image "ubuntu" has no tag and resolves to :latest
+        │ FROM ubuntu
+        ↳ Pin a version, e.g. ubuntu:24.04.
+   1  info     DF003  Base image "ubuntu" is not pinned by digest
+        │ FROM ubuntu
+        ↳ Append the image digest: FROM image:tag@sha256:<digest> (docker buildx imagetools inspect
+          image:tag).
+   1  info     DF040  Final stage has no HEALTHCHECK
+        │ FROM ubuntu
+        ↳ Add e.g. HEALTHCHECK --interval=30s --timeout=3s CMD curl -fsS http://localhost:8080/health
+          || exit 1
+   4  error    DF030  ENV AWS_SECRET_ACCESS_KEY bakes a secret into the image config (visible via docker inspect)
+        │ ENV AWS_SECRET_ACCESS_KEY=not-a-real-key-but-still-bad
+        ↳ Remove it and use
+          `RUN --mount=type=secret,id=aws_secret_access_key,env=AWS_SECRET_ACCESS_KEY <cmd>` at build
+          time (docker build --secret id=aws_secret_access_key,env=AWS_SECRET_ACCESS_KEY), or inject
+          it at runtime.
+   5  error    DF030  ARG DB_PASSWORD looks like a secret; build-arg values are recorded in the image history
+        │ ARG DB_PASSWORD=hunter2
+        ↳ Remove it and use `RUN --mount=type=secret,id=db_password,env=DB_PASSWORD <cmd>` at build
+          time (docker build --secret id=db_password,env=DB_PASSWORD), or inject it at runtime.
+   6  error    DF030  ARG NPM_TOKEN looks like a secret; build-arg values are recorded in the image history
+        │ ARG NPM_TOKEN
+        ↳ Remove it and use `RUN --mount=type=secret,id=npm_token,env=NPM_TOKEN <cmd>` at build time
+          (docker build --secret id=npm_token,env=NPM_TOKEN), or inject it at runtime.
+   8  warning  DF010  apt-get leaves its package lists in /var/lib/apt/lists in this layer  [fixable]
+        │ RUN apt-get update
+        ↳ End the RUN with: && rm -rf /var/lib/apt/lists/*
+   8  warning  DF014  4 consecutive RUN instructions create 4 layers  [fixable]
+        │ RUN apt-get update …
+        ↳ Join the commands into a single RUN with && and line continuations.
+   9  warning  DF010  apt-get leaves its package lists in /var/lib/apt/lists in this layer  [fixable]
+        │ RUN apt-get install -y curl python3 python3-pip git
+        ↳ End the RUN with: && rm -rf /var/lib/apt/lists/*
+   9  info     DF011  apt-get install also installs recommended packages  [fixable with --unsafe]
+        │ RUN apt-get install -y curl python3 python3-pip git
+        ↳ Use: apt-get install -y --no-install-recommends <packages>
+  10  warning  DF032  Remote script executed without verification (curl ... | bash)
+        │ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+        ↳ Download the script to a file, verify its checksum (sha256sum -c), then run it; or install
+          the tool from a package manager or a pinned release artifact.
+  11  warning  DF010  apt-get leaves its package lists in /var/lib/apt/lists in this layer  [fixable]
+        │ RUN apt-get install -y nodejs
+        ↳ End the RUN with: && rm -rf /var/lib/apt/lists/*
+  11  info     DF011  apt-get install also installs recommended packages  [fixable with --unsafe]
+        │ RUN apt-get install -y nodejs
+        ↳ Use: apt-get install -y --no-install-recommends <packages>
+  13  warning  DF020  Whole build context copied before `npm install` (line 15); any source change re-installs all Node.js (npm) dependencies
+        │ ADD . /app
+        ↳ COPY package*.json first and run `npm install` before copying the rest of the source.
+  13  warning  DF031  ADD . copies local files; use COPY  [fixable]
+        │ ADD . /app
+        ↳ Replace ADD with COPY.
+  15  warning  DF014  3 consecutive RUN instructions create 3 layers  [fixable]
+        │ RUN npm install …
+        ↳ Join the commands into a single RUN with && and line continuations.
+  19  warning  DF031  ADD downloads a remote file without verifying it
+        │ ADD https://example.com/tools/healthcheck.sh /usr/local/bin/healthcheck.sh
+        ↳ Add --checksum=sha256:<digest> to the ADD, or download with curl in a RUN and verify with
+          sha256sum.
+
+✖ 19 problems (3 errors, 12 warnings, 4 info) in 1 file
+  7 fixable with dockfix fix --write (2 more with --unsafe)

@@ -1,0 +1,115 @@
+{
+  "tool": "dockfix",
+  "version": "test",
+  "files": [
+    {
+      "path": "testdata/fixtures/python/Dockerfile",
+      "findings": [
+        {
+          "rule": "DF041",
+          "name": "missing-dockerignore",
+          "category": "build-speed",
+          "severity": "warning",
+          "line": 0,
+          "endLine": 0,
+          "message": "No .dockerignore in the build context (testdata/fixtures/python)",
+          "explanation": "Without a .dockerignore the whole directory (including .git, node_modules, build output and local secrets like .env) is sent to the builder. That slows every build, busts the cache for COPY . on unrelated changes, and can leak files into the image.",
+          "fix": "Create .dockerignore containing at least: .git, .env, *.log",
+          "fixable": "none"
+        },
+        {
+          "rule": "DF001",
+          "name": "root-user",
+          "category": "security",
+          "severity": "warning",
+          "line": 1,
+          "endLine": 1,
+          "message": "No USER instruction: the container runs as root",
+          "explanation": "Without a USER instruction the container's main process runs as root (UID 0). If the application is compromised, the attacker is root inside the container, which makes container escapes and tampering with mounted volumes far more dangerous.",
+          "fix": "Add an \"app\" user (groupadd/useradd) and USER app before CMD/ENTRYPOINT. Make sure files the app writes to are owned by that user (COPY --chown).",
+          "fixable": "safe"
+        },
+        {
+          "rule": "DF003",
+          "name": "no-digest-pinning",
+          "category": "security",
+          "severity": "info",
+          "line": 1,
+          "endLine": 1,
+          "message": "Base image \"python:3.12-slim\" is not pinned by digest",
+          "explanation": "Tags are mutable: the publisher can move node:20 to a different image at any time. Pinning by digest (image:tag@sha256:...) guarantees every build uses exactly the same bytes; tools like Renovate or Dependabot can keep the digest up to date.",
+          "fix": "Append the image digest: FROM image:tag@sha256:<digest> (docker buildx imagetools inspect image:tag).",
+          "fixable": "none"
+        },
+        {
+          "rule": "DF040",
+          "name": "missing-healthcheck",
+          "category": "best-practice",
+          "severity": "info",
+          "line": 1,
+          "endLine": 1,
+          "message": "Final stage has no HEALTHCHECK",
+          "explanation": "Without a HEALTHCHECK, Docker (and Compose/Swarm) only know whether the process is running, not whether it is actually serving. A health check lets them restart or stop routing to a hung container. (Kubernetes ignores HEALTHCHECK and uses probes instead; disable this rule if you only deploy there.)",
+          "fix": "Add e.g. HEALTHCHECK --interval=30s --timeout=3s CMD curl -fsS http://localhost:8080/health || exit 1",
+          "fixable": "none"
+        },
+        {
+          "rule": "DF030",
+          "name": "secret-in-env-arg",
+          "category": "security",
+          "severity": "error",
+          "line": 5,
+          "endLine": 5,
+          "message": "ENV DJANGO_SECRET_KEY bakes a secret into the image config (visible via docker inspect)",
+          "explanation": "ENV values are stored in the image config and visible to anyone who can pull the image (docker inspect). ARG values are recorded in the image history (docker history) of every layer that uses them. Neither is a safe place for passwords, tokens or keys.",
+          "fix": "Remove it and use `RUN --mount=type=secret,id=django_secret_key,env=DJANGO_SECRET_KEY <cmd>` at build time (docker build --secret id=django_secret_key,env=DJANGO_SECRET_KEY), or inject it at runtime.",
+          "fixable": "none"
+        },
+        {
+          "rule": "DF010",
+          "name": "apt-cache-not-cleaned",
+          "category": "size",
+          "severity": "warning",
+          "line": 7,
+          "endLine": 7,
+          "message": "apt-get leaves its package lists in /var/lib/apt/lists in this layer",
+          "explanation": "apt-get update downloads package indexes into /var/lib/apt/lists (often 20-50 MB). Unless they are deleted in the same RUN, they are baked into that layer forever; deleting them in a later layer does not reclaim the space.",
+          "fix": "End the RUN with: && rm -rf /var/lib/apt/lists/*",
+          "fixable": "safe"
+        },
+        {
+          "rule": "DF020",
+          "name": "copy-before-deps",
+          "category": "build-speed",
+          "severity": "warning",
+          "line": 10,
+          "endLine": 10,
+          "message": "Whole build context copied before `pip install --no-cache-dir -r requirements.txt` (line 11); any source change re-installs all Python (pip) dependencies",
+          "explanation": "Docker reuses a cached layer only if nothing it depends on changed. With `COPY . .` before `npm ci` / `pip install` / `go mod download` / `mvn package`, editing any source file invalidates the copy and forces every dependency to be downloaded again. Copying just the manifest and lock files first lets the dependency layer stay cached until the dependencies actually change.",
+          "fix": "COPY requirements.txt requirements/base.txt first and run `pip install --no-cache-dir -r requirements.txt` before copying the rest of the source.",
+          "fixable": "safe"
+        },
+        {
+          "rule": "DF031",
+          "name": "add-instead-of-copy",
+          "category": "security",
+          "severity": "warning",
+          "line": 13,
+          "endLine": 13,
+          "message": "ADD config/gunicorn.conf.py copies local files; use COPY",
+          "explanation": "ADD has implicit behaviour: it auto-extracts local tar archives and downloads remote URLs without verification. COPY does only what it says, so it is preferred whenever you are just copying files from the build context.",
+          "fix": "Replace ADD with COPY.",
+          "fixable": "safe"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "files": 1,
+    "errors": 1,
+    "warnings": 5,
+    "info": 2,
+    "fixable": 4,
+    "unsafeFixable": 0
+  }
+}

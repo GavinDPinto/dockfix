@@ -1,0 +1,36 @@
+testdata/fixtures/go/Dockerfile
+   1  warning  DF001  No USER instruction: the container runs as root  [fixable]
+        │ FROM golang:1.22
+        ↳ Add an "app" user (groupadd/useradd) and USER app before CMD/ENTRYPOINT. Make sure files the
+          app writes to are owned by that user (COPY --chown).
+   1  info     DF003  Base image "golang:1.22" is not pinned by digest
+        │ FROM golang:1.22
+        ↳ Append the image digest: FROM image:tag@sha256:<digest> (docker buildx imagetools inspect
+          image:tag).
+   1  info     DF040  Final stage has no HEALTHCHECK
+        │ FROM golang:1.22
+        ↳ Add e.g. HEALTHCHECK --interval=30s --timeout=3s CMD curl -fsS http://localhost:8080/health
+          || exit 1
+   1  warning  DF050  Single-stage Go build: the final image ships the toolchain and sources  [fixable with --unsafe]
+        │ FROM golang:1.22
+        ↳ Build in a "build" stage and copy only the compiled binary into
+          gcr.io/distroless/static-debian12:nonroot.
+        Suggested Dockerfile:
+        ┆ FROM golang:1.22 AS build
+        ┆ 
+        ┆ ENV CGO_ENABLED=0
+        ┆ WORKDIR /src
+        ┆ COPY . .
+        ┆ RUN go build -trimpath -o /bin/api ./cmd/api
+        ┆ 
+        ┆ FROM gcr.io/distroless/static-debian12:nonroot
+        ┆ WORKDIR /src
+        ┆ COPY --from=build /bin/api /bin/api
+        ┆ EXPOSE 8080
+        ┆ ENTRYPOINT ["/bin/api"]
+   5  warning  DF020  Whole build context copied before `go build -trimpath -o /bin/api ./cmd/api` (line 6); any source change re-installs all Go module dependencies  [fixable]
+        │ COPY . .
+        ↳ COPY go.mod go.sum first and run `go mod download` before copying the rest of the source.
+
+✖ 5 problems (0 errors, 3 warnings, 2 info) in 1 file
+  2 fixable with dockfix fix --write (1 more with --unsafe)
