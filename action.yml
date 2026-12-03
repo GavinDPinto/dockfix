@@ -1,0 +1,87 @@
+name: dockfix
+description: Lint Dockerfiles for image-size, security and build-cache problems; optionally upload SARIF to code scanning.
+author: GavinDPinto
+branding:
+  icon: package
+  color: blue
+
+inputs:
+  path:
+    description: "Dockerfiles or directories to lint, separated by spaces or newlines."
+    default: "."
+  format:
+    description: "Report format: text, json or sarif."
+    default: text
+  output:
+    description: "Write the report to this file. Defaults to dockfix.sarif when format is sarif."
+    default: ""
+  fail-on:
+    description: "Minimum severity that fails the step (error, warning, info, none). Default comes from .dockfix.yaml, else warning."
+    default: ""
+  config:
+    description: "Path to a .dockfix.yaml (default is to discover one next to each Dockerfile or at the repository root)."
+    default: ""
+  upload-sarif:
+    description: "Upload the SARIF report to GitHub code scanning (needs `security-events: write`). Implies format sarif."
+    default: "false"
+
+outputs:
+  report:
+    description: "Path of the written report file (empty when printed to the log)."
+    value: ${{ steps.run.outputs.report }}
+  exit-code:
+    description: "dockfix exit code (0 clean, 1 findings at or above fail-on, 2 error)."
+    value: ${{ steps.run.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@v6
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache: false
+
+    - name: Build dockfix
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH"
+        go build -trimpath -o "$RUNNER_TEMP/dockfix" ./cmd/dockfix
+        "$RUNNER_TEMP/dockfix" version
+
+    - name: Run dockfix
+      id: run
+      shell: bash
+      env:
+        DOCKFIX_PATH: ${{ inputs.path }}
+        DOCKFIX_FORMAT: ${{ inputs.format }}
+        DOCKFIX_OUTPUT: ${{ inputs.output }}
+        DOCKFIX_FAIL_ON: ${{ inputs.fail-on }}
+        DOCKFIX_CONFIG: ${{ inputs.config }}
+        DOCKFIX_UPLOAD: ${{ inputs.upload-sarif }}
+      run: |
+        set +e
+        format="$DOCKFIX_FORMAT"
+        output="$DOCKFIX_OUTPUT"
+        if [ "$DOCKFIX_UPLOAD" = "true" ]; then format=sarif; fi
+        if [ "$format" = "sarif" ] && [ -z "$output" ]; then output=dockfix.sarif; fi
+
+        args=(lint --format "$format")
+        [ "$format" = "text" ] && args+=(--color always)
+        [ -n "$output" ] && args+=(--output "$output")
+        [ -n "$DOCKFIX_FAIL_ON" ] && args+=(--fail-on "$DOCKFIX_FAIL_ON")
+        [ -n "$DOCKFIX_CONFIG" ] && args+=(--config "$DOCKFIX_CONFIG")
+        read -r -d '' -a paths <<< "$DOCKFIX_PATH"
+
+        "$RUNNER_TEMP/dockfix" "${args[@]}" "${paths[@]}"
+        code=$?
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        echo "report=$output" >> "$GITHUB_OUTPUT"
+        exit $code
+
+    - name: Upload SARIF
+      if: ${{ always() && inputs.upload-sarif == 'true' && steps.run.outputs.report != '' }}
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ steps.run.outputs.report }}
+        category: dockfix
